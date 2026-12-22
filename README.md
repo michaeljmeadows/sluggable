@@ -2,7 +2,11 @@
 
 A simple trait to generate model slugs.
 
-## Installation 
+## Requirements
+
+PHP 8.3+ and Laravel 12 or 13.
+
+## Installation
 
 You can install the package via composer:
 

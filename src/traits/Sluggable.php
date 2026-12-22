@@ -1,13 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace michaeljmeadows\Traits;
 
 use ErrorException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 trait Sluggable
 {
-    public static function bootSluggable()
+    public static function bootSluggable(): void
     {
         static::creating(function (Model $model) {
             $model->setSlug();
@@ -32,7 +36,7 @@ trait Sluggable
 
     public function getSlugFields(): array
     {
-        if (! $this->slugFields ?? false) {
+        if (empty($this->slugFields)) {
             throw new ErrorException('Sluggable model has no slug fields. Check $slugFields is set in '.static::class);
         }
 
@@ -45,44 +49,29 @@ trait Sluggable
 
     public function setSlug(): void
     {
-        if ($this->{$this->getSlugField()} != null && $this->isClean($this->getSlugFields())) {
+        if (filled($this->{$this->getSlugField()}) && $this->isClean($this->getSlugFields())) {
             return;
         }
 
-        foreach ($this->getSlugFields() as $attribute) {
-            $string = ($string ?? false)
-                ? $string->append(' ')
-                    ->append($this->$attribute)
-                : str($this->$attribute);
-        }
-        $slug = $string->slug();
+        $originalSlug = str(implode(' ', array_map(fn (string $field) => $this->$field, $this->getSlugFields())))
+            ->slug()
+            ->toString();
 
-        $existingSlugs = static::withTrashed()
-            ->where('id', '!=', $this->id)
-            ->select($this->getSlugField())
-            ->pluck($this->getSlugField());
-
+        $slug = $originalSlug;
         $appendNumber = 1;
-        $originalSlug = $slug;
-        do {
-            $allChecked = true;
-            if (in_array($slug, $this->getInvalidSlugs())) {
-                $allChecked = false;
-            } else {
-                foreach ($existingSlugs as $existingSlug) {
-                    if ($slug == $existingSlug) {
-                        $allChecked = false;
-                        break;
-                    }
-                }
-            }
-            if (! $allChecked) {
-                $slug = $originalSlug->append('-')
-                    ->append($appendNumber);
-                $appendNumber++;
-            }
-        } while (! $allChecked);
+        while (in_array($slug, $this->getInvalidSlugs(), true) || $this->slugExists($slug)) {
+            $slug = $originalSlug.'-'.$appendNumber++;
+        }
 
-        $this->slug = $slug->toString();
+        $this->{$this->getSlugField()} = $slug;
+    }
+
+    private function slugExists(string $slug): bool
+    {
+        // Soft-deleted models still hold their slugs. Unlike withTrashed(), this also works without SoftDeletes.
+        return static::withoutGlobalScope(SoftDeletingScope::class)
+            ->where($this->getSlugField(), $slug)
+            ->when($this->exists, fn (Builder $query) => $query->whereKeyNot($this->getKey()))
+            ->exists();
     }
 }
