@@ -1,0 +1,16 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+
+    paths:
+        - src/
+        - tests/Models/
+
+    level: 10
+
+    ignoreErrors:
+        -
+            identifier: argument.type
+            message: '#^Parameter \#2 \$array of function implode expects array<string>, array<int, mixed> given\.$#'
+            path: src/traits/Sluggable.php

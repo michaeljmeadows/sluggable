@@ -8,6 +8,7 @@
         "illuminate/support": "^12.0|^13.0"
     },
     "require-dev": {
+        "larastan/larastan": "^3.4",
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
@@ -32,7 +33,12 @@
     ],
     "scripts": {
         "test": "vendor/bin/phpunit",
-        "pint": "vendor/bin/pint"
+        "pint": "vendor/bin/pint",
+        "analyse": "vendor/bin/phpstan analyze --configuration=phpstan.neon --memory-limit=2G",
+        "code-standards": [
+            "@pint",
+            "@analyse"
+        ]
     },
     "config": {
         "sort-packages": true

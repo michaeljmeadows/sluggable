@@ -6,22 +6,29 @@ namespace michaeljmeadows\Traits;
 
 use ErrorException;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
+/**
+ * @property array<int, string>|null $invalidSlugs
+ * @property string|null $slugField
+ * @property array<int, string>|null $slugFields
+ */
 trait Sluggable
 {
     public static function bootSluggable(): void
     {
-        static::creating(function (Model $model) {
+        static::creating(static function (self $model): void {
             $model->setSlug();
         });
 
-        static::updating(function (Model $model) {
+        static::updating(static function (self $model): void {
             $model->setSlug();
         });
     }
 
+    /**
+     * @return array<int, string>
+     */
     public function getInvalidSlugs(): array
     {
         return $this->invalidSlugs ?? [
@@ -34,26 +41,36 @@ trait Sluggable
         return $this->slugField ?? 'slug';
     }
 
+    /**
+     * @return array<int, string>
+     *
+     * @throws ErrorException
+     */
     public function getSlugFields(): array
     {
-        if (empty($this->slugFields)) {
+        $slugFields = $this->slugFields ?? [];
+
+        if ($slugFields === []) {
             throw new ErrorException('Sluggable model has no slug fields. Check $slugFields is set in '.static::class);
         }
 
-        if (in_array($this->getSlugField(), $this->slugFields)) {
+        if (in_array($this->getSlugField(), $slugFields)) {
             throw new ErrorException('Sluggable model cannot generate slug from its own slug field.');
         }
 
-        return $this->slugFields;
+        return $slugFields;
     }
 
+    /**
+     * @throws ErrorException
+     */
     public function setSlug(): void
     {
         if (filled($this->{$this->getSlugField()}) && $this->isClean($this->getSlugFields())) {
             return;
         }
 
-        $originalSlug = str(implode(' ', array_map(fn (string $field) => $this->$field, $this->getSlugFields())))
+        $originalSlug = str(implode(' ', array_map(fn (string $field): mixed => $this->$field, $this->getSlugFields())))
             ->slug()
             ->toString();
 
@@ -66,12 +83,14 @@ trait Sluggable
         $this->{$this->getSlugField()} = $slug;
     }
 
-    private function slugExists(string $slug): bool
+    /**
+     * Soft-deleted models still hold their slugs. Unlike withTrashed(), this also works without SoftDeletes.
+     */
+    protected function slugExists(string $slug): bool
     {
-        // Soft-deleted models still hold their slugs. Unlike withTrashed(), this also works without SoftDeletes.
         return static::withoutGlobalScope(SoftDeletingScope::class)
             ->where($this->getSlugField(), $slug)
-            ->when($this->exists, fn (Builder $query) => $query->whereKeyNot($this->getKey()))
+            ->when($this->exists, fn (Builder $query): Builder => $query->whereKeyNot($this->getKey()))
             ->exists();
     }
 }
